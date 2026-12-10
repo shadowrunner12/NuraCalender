@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -116,6 +117,7 @@ fun CalendarMainScreen(
     onDayLongPress: (ShamsiDate) -> Unit,
     onAddReminderForSelectedDay: () -> Unit,
     onOpenAllReminders: () -> Unit,
+    onOpenSettings: () -> Unit,
     onEditReminder: (Reminder) -> Unit,
     onToggleReminderCompleted: (Reminder, Boolean) -> Unit
 ) {
@@ -177,6 +179,7 @@ fun CalendarMainScreen(
                         themeMode = uiState.settings.themeMode,
                         onGoToToday = onGoToToday,
                         onOpenAllReminders = onOpenAllReminders,
+                        onOpenSettings = onOpenSettings,
                         onToggleLanguage = onToggleLanguage,
                         onSetThemeMode = onSetThemeMode
                     )
@@ -259,6 +262,7 @@ private fun TopActionRow(
     themeMode: AppThemeMode,
     onGoToToday: () -> Unit,
     onOpenAllReminders: () -> Unit,
+    onOpenSettings: () -> Unit,
     onToggleLanguage: () -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit
 ) {
@@ -317,7 +321,7 @@ private fun TopActionRow(
 
             TextButton(
                 onClick = onToggleLanguage,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                 modifier = Modifier.height(34.dp)
             ) {
                 Text(
@@ -367,6 +371,14 @@ private fun TopActionRow(
                         }
                     )
                 }
+            }
+
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = strings.settingsTitle,
+                    tint = Color.White
+                )
             }
         }
     }

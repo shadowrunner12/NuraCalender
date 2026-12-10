@@ -249,13 +249,28 @@ class CalendarViewModel(
         }
     }
 
-    fun toggleLanguage() {
+    fun setLanguage(language: AppLanguage, onUpdated: (suspend () -> Unit)? = null) {
+        viewModelScope.launch {
+            settingsRepository.setLanguage(language)
+            onUpdated?.invoke()
+        }
+    }
+
+    fun toggleLanguage(onUpdated: (suspend () -> Unit)? = null) {
         val next = when (uiState.value.settings.language) {
             AppLanguage.PERSIAN -> AppLanguage.ENGLISH
             AppLanguage.ENGLISH -> AppLanguage.PERSIAN
         }
+        setLanguage(next, onUpdated)
+    }
+
+    fun setPersistentNotificationEnabled(
+        enabled: Boolean,
+        onUpdated: (suspend () -> Unit)? = null
+    ) {
         viewModelScope.launch {
-            settingsRepository.setLanguage(next)
+            settingsRepository.setPersistentNotificationEnabled(enabled)
+            onUpdated?.invoke()
         }
     }
 

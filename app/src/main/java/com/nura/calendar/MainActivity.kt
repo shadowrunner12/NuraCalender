@@ -1,8 +1,13 @@
 package com.nura.calendar
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -15,6 +20,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -23,17 +30,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nura.calendar.core.calendar.ShamsiDate
 import com.nura.calendar.data.reminder.Reminder
+import com.nura.calendar.notifications.PersistentDateNotificationManager
 import com.nura.calendar.notifications.ReminderNotificationHelper
 import com.nura.calendar.ui.calendar.CalendarMainScreen
 import com.nura.calendar.ui.calendar.CalendarViewModel
 import com.nura.calendar.ui.reminder.ReminderFormScreen
 import com.nura.calendar.ui.reminder.RemindersListScreen
+import com.nura.calendar.ui.settings.BatteryOptimizationHelpScreen
+import com.nura.calendar.ui.settings.SettingsScreen
 import com.nura.calendar.ui.theme.NuraTheme
 import com.nura.calendar.ui.theme.isNuraDarkTheme
+import kotlinx.coroutines.launch
 
 private sealed interface NuraDestination {
     data object Calendar : NuraDestination
     data object AllReminders : NuraDestination
+    data object Settings : NuraDestination
+    data object BatteryHelp : NuraDestination
     data class ReminderForm(
         val prefilledDate: ShamsiDate,
         val existingReminder: Reminder? = null,
@@ -42,6 +55,39 @@ private sealed interface NuraDestination {
 }
 
 class MainActivity : ComponentActivity() {
+
+    private fun isIgnoringBatteryOpt(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun openAppNotificationOrDetailsSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:$packageName")
+            }
+        }
+        runCatching { startActivity(intent) }
+    }
+
+    private fun openBatteryOptimizationSettings() {
+        val directIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        if (runCatching { startActivity(directIntent) }.isFailure) {
+            openAppDetailsSettings()
+        }
+    }
+
+    private fun openAppDetailsSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:$packageName")
+        }
+        runCatching { startActivity(intent) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -65,25 +111,60 @@ class MainActivity : ComponentActivity() {
             )
             val uiState by calendarViewModel.uiState.collectAsStateWithLifecycle()
             var destination by remember { mutableStateOf<NuraDestination>(NuraDestination.Calendar) }
+            val scope = rememberCoroutineScope()
+
+            var hasNotifPermission by remember {
+                mutableStateOf(ReminderNotificationHelper.hasNotificationPermission(this@MainActivity))
+            }
+            var isBatteryUnrestricted by remember {
+                mutableStateOf(isIgnoringBatteryOpt())
+            }
+            var promptedInitialNotifPermission by rememberSaveable { mutableStateOf(false) }
 
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestPermission(),
-                onResult = {}
-            )
+                contract = ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                hasNotifPermission = granted ||
+                    ReminderNotificationHelper.hasNotificationPermission(this@MainActivity)
+                if (hasNotifPermission) {
+                    scope.launch {
+                        PersistentDateNotificationManager.syncWithSettings(this@MainActivity)
+                    }
+                }
+            }
 
-            // Refresh exact-alarm capability when returning from system settings
+            // Prompt POST_NOTIFICATIONS once on Android 13+ when persistent notification is enabled
+            LaunchedEffect(uiState.settings.persistentNotificationEnabled) {
+                if (uiState.settings.persistentNotificationEnabled) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        !hasNotifPermission &&
+                        !promptedInitialNotifPermission
+                    ) {
+                        promptedInitialNotifPermission = true
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else if (hasNotifPermission) {
+                        PersistentDateNotificationManager.syncWithSettings(this@MainActivity)
+                    }
+                }
+            }
+
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         calendarViewModel.refreshExactAlarmCapability()
+                        hasNotifPermission =
+                            ReminderNotificationHelper.hasNotificationPermission(this@MainActivity)
+                        isBatteryUnrestricted = isIgnoringBatteryOpt()
+                        scope.launch {
+                            PersistentDateNotificationManager.syncWithSettings(this@MainActivity)
+                        }
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
-            // Open target reminder if launched from a fired reminder notification
             LaunchedEffect(openReminderId, uiState.allReminders) {
                 if (openReminderId > 0L && destination == NuraDestination.Calendar) {
                     val target = uiState.allReminders.firstOrNull { it.id == openReminderId }
@@ -118,7 +199,11 @@ class MainActivity : ComponentActivity() {
                             onSelectDate = calendarViewModel::selectDate,
                             onMonthChanged = calendarViewModel::onMonthChanged,
                             onGoToToday = calendarViewModel::goToToday,
-                            onToggleLanguage = calendarViewModel::toggleLanguage,
+                            onToggleLanguage = {
+                                calendarViewModel.toggleLanguage {
+                                    PersistentDateNotificationManager.syncWithSettings(this@MainActivity)
+                                }
+                            },
                             onSetThemeMode = calendarViewModel::setThemeMode,
                             onDayLongPress = { date ->
                                 destination = NuraDestination.ReminderForm(
@@ -134,6 +219,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onOpenAllReminders = {
                                 destination = NuraDestination.AllReminders
+                            },
+                            onOpenSettings = {
+                                destination = NuraDestination.Settings
                             },
                             onEditReminder = { reminder ->
                                 destination = NuraDestination.ReminderForm(
@@ -178,6 +266,68 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    NuraDestination.Settings -> {
+                        BackHandler { destination = NuraDestination.Calendar }
+                        SettingsScreen(
+                            settings = uiState.settings,
+                            hasNotificationPermission = hasNotifPermission,
+                            canScheduleExactAlarms = uiState.canScheduleExactAlarms,
+                            isDarkTheme = isDark,
+                            onSetLanguage = { lang ->
+                                calendarViewModel.setLanguage(lang) {
+                                    PersistentDateNotificationManager.syncWithSettings(this@MainActivity)
+                                }
+                            },
+                            onSetThemeMode = calendarViewModel::setThemeMode,
+                            onSetPersistentNotification = { enabled ->
+                                if (enabled &&
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !hasNotifPermission
+                                ) {
+                                    notificationPermissionLauncher.launch(
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    )
+                                }
+                                calendarViewModel.setPersistentNotificationEnabled(enabled) {
+                                    PersistentDateNotificationManager.syncWithSettings(this@MainActivity)
+                                }
+                            },
+                            onRequestNotificationPermission = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                                        notificationPermissionLauncher.launch(
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        )
+                                    } else {
+                                        openAppNotificationOrDetailsSettings()
+                                    }
+                                } else {
+                                    openAppNotificationOrDetailsSettings()
+                                }
+                            },
+                            onRequestExactAlarmPermission = {
+                                app.alarmScheduler.buildExactAlarmPermissionIntent()?.let { intent ->
+                                    runCatching { startActivity(intent) }
+                                }
+                            },
+                            onOpenBatteryHelp = {
+                                destination = NuraDestination.BatteryHelp
+                            },
+                            onBack = { destination = NuraDestination.Calendar }
+                        )
+                    }
+
+                    NuraDestination.BatteryHelp -> {
+                        BackHandler { destination = NuraDestination.Settings }
+                        BatteryOptimizationHelpScreen(
+                            isIgnoringBatteryOptimizations = isBatteryUnrestricted,
+                            isDarkTheme = isDark,
+                            onOpenBatterySettings = ::openBatteryOptimizationSettings,
+                            onOpenAppInfo = ::openAppDetailsSettings,
+                            onBack = { destination = NuraDestination.Settings }
+                        )
+                    }
+
                     is NuraDestination.ReminderForm -> {
                         val backTarget = if (current.returnToAllReminders) {
                             NuraDestination.AllReminders
@@ -199,7 +349,7 @@ class MainActivity : ComponentActivity() {
                             onSave = { reminder ->
                                 if (reminder.alertOffset.isEnabled &&
                                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    !ReminderNotificationHelper.hasNotificationPermission(this@MainActivity)
+                                    !hasNotifPermission
                                 ) {
                                     notificationPermissionLauncher.launch(
                                         Manifest.permission.POST_NOTIFICATIONS

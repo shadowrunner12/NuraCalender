@@ -2,6 +2,12 @@
 
 All notable changes to **Nura (`نورا`)** are documented in this file.
 
+## [0.3.0] - 2026-12-10 (`versionCode = 3`)
+### Added
+- Silent, ongoing persistent status-bar date notification showing weekday + Shamsi date, Gregorian date below (no Hijri), and a dynamically rendered Shamsi day-number status-bar icon (`۱`–`۳۱`) + rounded calendar tile adapting automatically to system Light / Dark mode.
+- Automatic midnight date rollover alarm, restoration after reboot/app update/time/locale change, and Android 14+ swipe-dismissal `deleteIntent` re-posting whenever enabled.
+- Dedicated Settings screen with On/Off persistent notification switch, `POST_NOTIFICATIONS` permission handling, language/theme controls, and a bilingual **Battery Optimization Guide** for **Samsung (One UI)**, **Xiaomi / Redmi / Poco (MIUI & HyperOS)**, and standard Android devices.
+
 ## [0.2.0] - 2026-12-10 (`versionCode = 2`)
 ### Added
 - Room database (`version = 1`, exported schema `1.json`) for offline reminders with title, category, Shamsi date & time, alert offset, repeat (`None`, `Daily`, `Weekly`, `Shamsi Monthly`, `Shamsi Yearly` with automatic day 30/31 clamping to the month's last day), description, location, link, and 4 colors (Red, Green, Yellow, Blue).

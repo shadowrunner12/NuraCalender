@@ -58,7 +58,30 @@ data class AppStrings(
     val themeSystem: String,
     val themeLight: String,
     val themeDark: String,
-    val themeMenuContentDescription: String
+    val themeMenuContentDescription: String,
+    val settingsTitle: String,
+    val settingsLanguageHeader: String,
+    val settingsLanguagePersian: String,
+    val settingsLanguageEnglish: String,
+    val settingsThemeHeader: String,
+    val settingsPersistentNotificationTitle: String,
+    val settingsPersistentNotificationSubtitle: String,
+    val notificationPermissionMissingNote: String,
+    val grantNotificationPermissionButton: String,
+    val settingsExactAlarmStatusGranted: String,
+    val settingsBatteryHelpTitle: String,
+    val settingsBatteryHelpSubtitle: String,
+    val batteryHelpScreenTitle: String,
+    val batteryStatusUnrestricted: String,
+    val batteryStatusOptimized: String,
+    val openBatterySettingsButton: String,
+    val openAppInfoButton: String,
+    val batterySamsungTitle: String,
+    val batterySamsungSteps: List<String>,
+    val batteryXiaomiTitle: String,
+    val batteryXiaomiSteps: List<String>,
+    val batteryGeneralTitle: String,
+    val batteryGeneralSteps: List<String>
 ) {
     fun alertOffsetLabel(offset: AlertOffset, language: AppLanguage): String = when (language) {
         AppLanguage.PERSIAN -> when (offset) {
@@ -166,7 +189,44 @@ val PersianStrings = AppStrings(
     themeSystem = "هماهنگ با سیستم",
     themeLight = "حالت روشن",
     themeDark = "حالت تیره",
-    themeMenuContentDescription = "تغییر پوسته"
+    themeMenuContentDescription = "تغییر پوسته",
+    settingsTitle = "تنظیمات",
+    settingsLanguageHeader = "زبان برنامه",
+    settingsLanguagePersian = "فارسی (راست‌به‌چپ)",
+    settingsLanguageEnglish = "English (LTR)",
+    settingsThemeHeader = "پوسته نمایش",
+    settingsPersistentNotificationTitle = "اعلان دائمی تاریخ در نوار وضعیت",
+    settingsPersistentNotificationSubtitle = "نمایش بی‌صدای روز هفته، تاریخ شمسی و میلادی به همراه آیکون عدد روز؛ به‌روزرسانی خودکار در نیمه‌شب و بازنمایی پس از بستن اعلان در اندروید ۱۴+",
+    notificationPermissionMissingNote = "مجوز نمایش اعلان (POST_NOTIFICATIONS) هنوز اعطا نشده است.",
+    grantNotificationPermissionButton = "اعطای مجوز اعلان",
+    settingsExactAlarmStatusGranted = "مجوز هشدار دقیق (Exact Alarm) فعال است",
+    settingsBatteryHelpTitle = "راهنمای جلوگیری از توقف در پس‌زمینه (سامسونگ و شیائومی)",
+    settingsBatteryHelpSubtitle = "تنظیمات پیشنهادی باتری برای پایداری اعلان دائمی تاریخ و هشدارهای دقیق",
+    batteryHelpScreenTitle = "راهنمای بهینه‌سازی باتری",
+    batteryStatusUnrestricted = "وضعیت فعلی: نورا از محدودیت باتری معاف است (بهینه)",
+    batteryStatusOptimized = "وضعیت فعلی: بهینه‌سازی باتری برای نورا فعال است (ممکن است در پس‌زمینه محدود شود)",
+    openBatterySettingsButton = "باز کردن تنظیمات بهینه‌سازی باتری",
+    openAppInfoButton = "باز کردن صفحه اطلاعات برنامه (App Info)",
+    batterySamsungTitle = "گوشی‌های سامسونگ (Samsung One UI)",
+    batterySamsungSteps = listOf(
+        "۱. وارد تنظیمات گوشی (Settings) ← برنامه‌ها (Apps) ← نورا (Nura) شوید.",
+        "۲. بخش باتری (Battery) را باز کرده و گزینه «نامحدود» (Unrestricted) را انتخاب کنید.",
+        "۳. در تنظیمات گوشی به مراقبت دستگاه (Device Care) ← باتری (Battery) ← محدودیت‌های استفاده در پس‌زمینه (Background usage limits) بروید.",
+        "۴. وارد «برنامه‌هایی که هرگز به خواب نمی‌روند» (Never auto sleeping apps) شوید و نورا را اضافه کنید."
+    ),
+    batteryXiaomiTitle = "گوشی‌های شیائومی، ردمی و پوکو (Xiaomi MIUI / HyperOS)",
+    batteryXiaomiSteps = listOf(
+        "۱. وارد تنظیمات (Settings) ← برنامه‌ها (Apps) ← مدیریت برنامه‌ها (Manage apps) ← نورا (Nura) شوید.",
+        "۲. گزینه «اجرای خودکار» (Autostart / اجرای پس‌زمینه) را روشن کنید.",
+        "۳. گزینه «صرفه‌جویی در باتری» (Battery saver) را باز کرده و روی «بدون محدودیت» (No restrictions) قرار دهید.",
+        "۴. اختیاری: در نمای برنامه‌های اخیر (Recents)، کارت نورا را نگه دارید و آیکون قفل را بزنید."
+    ),
+    batteryGeneralTitle = "سایر گوشی‌های اندرویدی (پیکسل، موتورولا، وان‌پلاس، هواوی)",
+    batteryGeneralSteps = listOf(
+        "۱. صفحه اطلاعات برنامه (App Info) نورا را باز کنید.",
+        "۲. در بخش مصرف باتری (App battery usage)، فعالیت در پس‌زمینه را روی «نامحدود» (Unrestricted / Don't optimize) بگذارید.",
+        "۳. مطمئن شوید مجوز «آلارم‌ها و یادآوری‌ها» (Alarms & reminders) فعال است."
+    )
 )
 
 val EnglishStrings = AppStrings(
@@ -221,7 +281,44 @@ val EnglishStrings = AppStrings(
     themeSystem = "System theme",
     themeLight = "Light theme",
     themeDark = "Dark theme",
-    themeMenuContentDescription = "Theme mode"
+    themeMenuContentDescription = "Theme mode",
+    settingsTitle = "Settings",
+    settingsLanguageHeader = "Language",
+    settingsLanguagePersian = "فارسی (Persian — RTL)",
+    settingsLanguageEnglish = "English (LTR)",
+    settingsThemeHeader = "Appearance",
+    settingsPersistentNotificationTitle = "Persistent Status-Bar Date Notification",
+    settingsPersistentNotificationSubtitle = "Silent ongoing Shamsi & Gregorian date with day-number icon; updates at midnight and automatically re-posts if swiped away on Android 14+",
+    notificationPermissionMissingNote = "Notification permission (POST_NOTIFICATIONS) is currently denied.",
+    grantNotificationPermissionButton = "Grant Notification Permission",
+    settingsExactAlarmStatusGranted = "Exact Alarm permission is active",
+    settingsBatteryHelpTitle = "Battery Optimization Help (Samsung & Xiaomi)",
+    settingsBatteryHelpSubtitle = "Recommended steps to keep midnight date updates and exact reminders reliable",
+    batteryHelpScreenTitle = "Battery Optimization Guide",
+    batteryStatusUnrestricted = "Status: Nura is unrestricted by battery optimization (Recommended)",
+    batteryStatusOptimized = "Status: Battery optimization is active for Nura (May delay background updates)",
+    openBatterySettingsButton = "Open Battery Optimization Settings",
+    openAppInfoButton = "Open App Info Settings",
+    batterySamsungTitle = "Samsung Devices (One UI)",
+    batterySamsungSteps = listOf(
+        "1. Open Settings → Apps → Nura.",
+        "2. Tap Battery and select 'Unrestricted'.",
+        "3. Go to Settings → Device Care → Battery → Background usage limits.",
+        "4. Open 'Never auto sleeping apps' and add Nura."
+    ),
+    batteryXiaomiTitle = "Xiaomi, Redmi & Poco Devices (MIUI / HyperOS)",
+    batteryXiaomiSteps = listOf(
+        "1. Open Settings → Apps → Manage apps → Nura.",
+        "2. Enable 'Autostart' (Background autostart).",
+        "3. Tap 'Battery saver' and choose 'No restrictions'.",
+        "4. Optional: Long-press Nura in Recents and tap the Lock icon."
+    ),
+    batteryGeneralTitle = "Standard Android (Pixel, Motorola, OnePlus, Huawei)",
+    batteryGeneralSteps = listOf(
+        "1. Open App Info for Nura.",
+        "2. Tap 'App battery usage' and set background usage to 'Unrestricted'.",
+        "3. Confirm 'Alarms & reminders' permission is Allowed."
+    )
 )
 
 fun stringsForLanguage(language: AppLanguage): AppStrings = when (language) {
