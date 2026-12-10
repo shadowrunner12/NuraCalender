@@ -1,0 +1,170 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "d0569cfe2e21206fbc93f9bfc1f2e4c2",
+    "entities": [
+      {
+        "tableName": "reminders",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `category` TEXT NOT NULL, `shamsiYear` INTEGER NOT NULL, `shamsiMonth` INTEGER NOT NULL, `shamsiDay` INTEGER NOT NULL, `anchorEpochDay` INTEGER NOT NULL, `hour` INTEGER NOT NULL, `minute` INTEGER NOT NULL, `alertOffsetId` TEXT NOT NULL, `repeatId` TEXT NOT NULL, `description` TEXT NOT NULL, `location` TEXT NOT NULL, `link` TEXT NOT NULL, `colorId` TEXT NOT NULL, `isCompleted` INTEGER NOT NULL, `snoozedUntilEpochMillis` INTEGER, `lastFiredOccurrenceEpochDay` INTEGER, `lastCompletedOccurrenceEpochDay` INTEGER, `createdAtEpochMillis` INTEGER NOT NULL, `updatedAtEpochMillis` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shamsiYear",
+            "columnName": "shamsiYear",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shamsiMonth",
+            "columnName": "shamsiMonth",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shamsiDay",
+            "columnName": "shamsiDay",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "anchorEpochDay",
+            "columnName": "anchorEpochDay",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hour",
+            "columnName": "hour",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "minute",
+            "columnName": "minute",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alertOffsetId",
+            "columnName": "alertOffsetId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "repeatId",
+            "columnName": "repeatId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "location",
+            "columnName": "location",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "link",
+            "columnName": "link",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "colorId",
+            "columnName": "colorId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isCompleted",
+            "columnName": "isCompleted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "snoozedUntilEpochMillis",
+            "columnName": "snoozedUntilEpochMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastFiredOccurrenceEpochDay",
+            "columnName": "lastFiredOccurrenceEpochDay",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastCompletedOccurrenceEpochDay",
+            "columnName": "lastCompletedOccurrenceEpochDay",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "createdAtEpochMillis",
+            "columnName": "createdAtEpochMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtEpochMillis",
+            "columnName": "updatedAtEpochMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_reminders_anchorEpochDay",
+            "unique": false,
+            "columnNames": [
+              "anchorEpochDay"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_reminders_anchorEpochDay` ON `${TABLE_NAME}` (`anchorEpochDay`)"
+          },
+          {
+            "name": "index_reminders_shamsiYear_shamsiMonth_shamsiDay",
+            "unique": false,
+            "columnNames": [
+              "shamsiYear",
+              "shamsiMonth",
+              "shamsiDay"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_reminders_shamsiYear_shamsiMonth_shamsiDay` ON `${TABLE_NAME}` (`shamsiYear`, `shamsiMonth`, `shamsiDay`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd0569cfe2e21206fbc93f9bfc1f2e4c2')"
+    ]
+  }
+}
