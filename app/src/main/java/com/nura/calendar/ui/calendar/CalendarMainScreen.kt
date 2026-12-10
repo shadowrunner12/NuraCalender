@@ -3,6 +3,7 @@ package com.nura.calendar.ui.calendar
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -30,20 +32,21 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Today
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -73,6 +77,8 @@ import com.nura.calendar.core.calendar.ShamsiDate
 import com.nura.calendar.core.calendar.ShamsiWeekday
 import com.nura.calendar.core.calendar.ShamsiYearMonth
 import com.nura.calendar.data.occasions.OccasionEntry
+import com.nura.calendar.data.reminder.Reminder
+import com.nura.calendar.data.reminder.ReminderRepeat
 import com.nura.calendar.data.settings.AppLanguage
 import com.nura.calendar.data.settings.AppThemeMode
 import com.nura.calendar.ui.i18n.LocalAppLanguage
@@ -85,6 +91,7 @@ import com.nura.calendar.ui.theme.NuraAzureSurfaceBannerDark
 import com.nura.calendar.ui.theme.isNuraDarkTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private val PAGER_ANCHOR_MONTH = ShamsiYearMonth(1405, 1)
 private const val PAGER_TOTAL_PAGES = 2400
@@ -106,12 +113,14 @@ fun CalendarMainScreen(
     onGoToToday: () -> Unit,
     onToggleLanguage: () -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
-    onDayLongPress: ((ShamsiDate) -> Unit)? = null
+    onDayLongPress: (ShamsiDate) -> Unit,
+    onAddReminderForSelectedDay: () -> Unit,
+    onOpenAllReminders: () -> Unit,
+    onEditReminder: (Reminder) -> Unit,
+    onToggleReminderCompleted: (Reminder, Boolean) -> Unit
 ) {
-    val strings = LocalAppStrings.current
     val language = LocalAppLanguage.current
     val isDark = isNuraDarkTheme(uiState.settings.themeMode)
-    val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
     val initialPage = remember { yearMonthToPage(uiState.displayedMonth) }
@@ -120,7 +129,6 @@ fun CalendarMainScreen(
         pageCount = { PAGER_TOTAL_PAGES }
     )
 
-    // Sync ViewModel -> Pager when user taps "Go to Today" or stepper buttons
     LaunchedEffect(uiState.displayedMonth) {
         val targetPage = yearMonthToPage(uiState.displayedMonth)
         if (pagerState.settledPage != targetPage) {
@@ -128,7 +136,6 @@ fun CalendarMainScreen(
         }
     }
 
-    // Sync Pager -> ViewModel when user swipes between months
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
@@ -148,7 +155,6 @@ fun CalendarMainScreen(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         LazyColumn(
@@ -170,6 +176,7 @@ fun CalendarMainScreen(
                             uiState.displayedMonth == uiState.today.yearMonth,
                         themeMode = uiState.settings.themeMode,
                         onGoToToday = onGoToToday,
+                        onOpenAllReminders = onOpenAllReminders,
                         onToggleLanguage = onToggleLanguage,
                         onSetThemeMode = onSetThemeMode
                     )
@@ -214,14 +221,8 @@ fun CalendarMainScreen(
                             language = language,
                             onDayClick = onSelectDate,
                             onDayLongClick = { date ->
-                                if (onDayLongPress != null) {
-                                    onDayLongPress(date)
-                                } else {
-                                    coroutineScope.launch {
-                                        val formatted = PersianFormatters.formatShamsiFull(date, language)
-                                        snackbarHostState.showSnackbar("$formatted — ${strings.remindersSectionTitle}")
-                                    }
-                                }
+                                onSelectDate(date)
+                                onDayLongPress(date)
                             }
                         )
                     }
@@ -231,7 +232,12 @@ fun CalendarMainScreen(
             item(key = "reminders_section") {
                 Spacer(modifier = Modifier.height(12.dp))
                 RemindersSectionCard(
-                    reminders = uiState.selectedDayReminders
+                    reminders = uiState.selectedDayReminders,
+                    language = language,
+                    onAddReminder = onAddReminderForSelectedDay,
+                    onViewAll = onOpenAllReminders,
+                    onEditReminder = onEditReminder,
+                    onToggleCompleted = onToggleReminderCompleted
                 )
             }
 
@@ -252,6 +258,7 @@ private fun TopActionRow(
     isOnToday: Boolean,
     themeMode: AppThemeMode,
     onGoToToday: () -> Unit,
+    onOpenAllReminders: () -> Unit,
     onToggleLanguage: () -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit
 ) {
@@ -274,12 +281,12 @@ private fun TopActionRow(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             FilledTonalButton(
                 onClick = onGoToToday,
                 enabled = !isOnToday,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = Color.White.copy(alpha = 0.20f),
                     contentColor = Color.White,
@@ -293,16 +300,24 @@ private fun TopActionRow(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = strings.goToToday,
                     style = MaterialTheme.typography.labelLarge
                 )
             }
 
+            IconButton(onClick = onOpenAllReminders) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = strings.allRemindersTitle,
+                    tint = Color.White
+                )
+            }
+
             TextButton(
                 onClick = onToggleLanguage,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 modifier = Modifier.height(34.dp)
             ) {
                 Text(
@@ -357,12 +372,6 @@ private fun TopActionRow(
     }
 }
 
-/**
- * Physical left/right header layout:
- * - Right side (three lines): weekday / Shamsi day + month / Shamsi year
- * - Center: circular selected Shamsi day badge
- * - Left side: Gregorian day, month and year
- */
 @Composable
 private fun SelectedDateHeader(
     selectedDate: ShamsiDate,
@@ -378,7 +387,6 @@ private fun SelectedDateHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Left side: Gregorian day, month and year
             Column(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.Start
@@ -392,7 +400,6 @@ private fun SelectedDateHeader(
                 )
             }
 
-            // Center day badge
             Box(
                 modifier = Modifier
                     .padding(horizontal = 10.dp)
@@ -421,7 +428,6 @@ private fun SelectedDateHeader(
                 )
             }
 
-            // Right side, three lines: weekday / Shamsi day + month / Shamsi year
             Column(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.End
@@ -503,9 +509,6 @@ private fun MonthNavigationRow(
     }
 }
 
-/**
- * Always renders Saturday in the rightmost column and Friday in the leftmost column.
- */
 @Composable
 private fun WeekdayHeaderRow(language: AppLanguage) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -538,7 +541,7 @@ private fun MonthGridContent(
     onDayLongClick: (ShamsiDate) -> Unit
 ) {
     val totalSlots = grid.leadingEmptyCount + grid.days.size
-    val rowCount = 6 // Fixed 6 rows prevents vertical height jump while swiping months
+    val rowCount = 6
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
@@ -583,10 +586,7 @@ private fun DayGridCell(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val circleBg = when {
-        cell.isSelected -> Color(0xFFD6EEF9)
-        else -> Color.Transparent
-    }
+    val circleBg = if (cell.isSelected) Color(0xFFD6EEF9) else Color.Transparent
     val textColor = when {
         cell.isSelected && cell.isRedHolidayOrFriday -> Color(0xFFC62828)
         cell.isSelected -> Color(0xFF06374B)
@@ -627,7 +627,6 @@ private fun DayGridCell(
             )
         }
 
-        // Colored dot row under days that have reminders
         Row(
             modifier = Modifier.height(7.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -647,7 +646,12 @@ private fun DayGridCell(
 
 @Composable
 private fun RemindersSectionCard(
-    reminders: List<ReminderPreviewItem>
+    reminders: List<Reminder>,
+    language: AppLanguage,
+    onAddReminder: () -> Unit,
+    onViewAll: () -> Unit,
+    onEditReminder: (Reminder) -> Unit,
+    onToggleCompleted: (Reminder, Boolean) -> Unit
 ) {
     val strings = LocalAppStrings.current
 
@@ -665,23 +669,51 @@ private fun RemindersSectionCard(
                 .padding(16.dp)
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = Icons.Default.NotificationsNone,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = strings.remindersSectionTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.NotificationsNone,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = strings.remindersSectionTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = onViewAll,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = strings.viewAllReminders,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                    IconButton(
+                        onClick = onAddReminder,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = strings.addReminderTitle,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             if (reminders.isEmpty()) {
                 Text(
@@ -698,36 +730,75 @@ private fun RemindersSectionCard(
             } else {
                 reminders.forEachIndexed { index, reminder ->
                     if (index > 0) {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                     }
+                    val formattedTime = PersianFormatters.formatDigits(
+                        String.format(Locale.US, "%02d:%02d", reminder.hour, reminder.minute),
+                        language
+                    )
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onEditReminder(reminder) }
+                            .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Checkbox(
+                            checked = reminder.isCompleted,
+                            onCheckedChange = { checked -> onToggleCompleted(reminder, checked) }
+                        )
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
                                 .clip(CircleShape)
-                                .background(reminder.color)
+                                .background(reminder.color.composeColor)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = reminder.title,
                                 style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                textDecoration = if (reminder.isCompleted) {
+                                    TextDecoration.LineThrough
+                                } else {
+                                    TextDecoration.None
+                                }
                             )
-                            if (reminder.category.isNotBlank()) {
-                                Text(
-                                    text = reminder.category,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            val subParts = buildList {
+                                if (reminder.category.isNotBlank()) add(reminder.category)
+                                if (reminder.repeat != ReminderRepeat.NONE) {
+                                    add(strings.repeatLabel(reminder.repeat, language))
+                                }
+                                if (reminder.location.isNotBlank()) add(reminder.location)
+                            }
+                            if (subParts.isNotEmpty()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (reminder.repeat != ReminderRepeat.NONE) {
+                                        Icon(
+                                            imageVector = Icons.Default.Repeat,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(12.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = subParts.joinToString(" • "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                         Text(
-                            text = reminder.timeLabel,
+                            text = formattedTime,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }

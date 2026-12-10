@@ -2,6 +2,13 @@
 
 All notable changes to **Nura (`نورا`)** are documented in this file.
 
+## [0.2.0] - 2026-12-10 (`versionCode = 2`)
+### Added
+- Room database (`version = 1`, exported schema `1.json`) for offline reminders with title, category, Shamsi date & time, alert offset, repeat (`None`, `Daily`, `Weekly`, `Shamsi Monthly`, `Shamsi Yearly` with automatic day 30/31 clamping to the month's last day), description, location, link, and 4 colors (Red, Green, Yellow, Blue).
+- Colored reminder dots under calendar days on the month grid (including recurring Shamsi/weekly/daily occurrences).
+- Long-press on any day cell directly opens the Add Reminder form prefilled with that date; added full create, edit, delete, All Reminders list, status filters, and instant multi-field search.
+- `AlarmManager` exact alarms with `SCHEDULE_EXACT_ALARM` permission handling, `POST_NOTIFICATIONS` runtime flow, **Snooze (10m)** and **Done** notification actions, and automatic rescheduling on device reboot, app update, time change, timezone change, and exact-alarm permission grant.
+
 ## [0.1.0] - 2026-12-10 (`versionCode = 1`)
 ### Added
 - Initial Android project architecture targeting **Android 17 (`targetSdk = 37`, `minSdk = 26`)** with Kotlin, Jetpack Compose, Material 3, DataStore, and Gradle Kotlin DSL.

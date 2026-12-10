@@ -4,30 +4,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.nura.calendar.alarms.ReminderAlarmScheduler
 import com.nura.calendar.core.calendar.ShamsiDate
 import com.nura.calendar.core.calendar.ShamsiWeekday
 import com.nura.calendar.core.calendar.ShamsiYearMonth
+import com.nura.calendar.core.reminder.ReminderOccurrenceCalculator
 import com.nura.calendar.data.occasions.OccasionEntry
 import com.nura.calendar.data.occasions.OccasionRepository
+import com.nura.calendar.data.reminder.Reminder
+import com.nura.calendar.data.reminder.ReminderRepository
 import com.nura.calendar.data.settings.AppLanguage
 import com.nura.calendar.data.settings.AppThemeMode
 import com.nura.calendar.data.settings.SettingsRepository
 import com.nura.calendar.data.settings.UserSettings
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-
-data class ReminderPreviewItem(
-    val id: Long,
-    val title: String,
-    val timeLabel: String,
-    val category: String,
-    val color: Color
-)
 
 data class DayCellUiModel(
     val date: ShamsiDate,
@@ -51,36 +49,75 @@ data class CalendarUiState(
     val selectedGregorianDate: LocalDate,
     val displayedMonth: ShamsiYearMonth,
     val selectedDayOccasions: List<OccasionEntry>,
-    val selectedDayReminders: List<ReminderPreviewItem>,
+    val selectedDayReminders: List<Reminder>,
+    val allReminders: List<Reminder>,
+    val searchedReminders: List<Reminder>,
+    val searchQuery: String,
+    val canScheduleExactAlarms: Boolean,
     val isDisplayedYearOccasionsVerified: Boolean,
     val settings: UserSettings
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CalendarViewModel(
     private val occasionRepository: OccasionRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val reminderRepository: ReminderRepository,
+    private val alarmScheduler: ReminderAlarmScheduler
 ) : ViewModel() {
 
     private val initialToday = ShamsiDate.today()
     private val todayFlow = MutableStateFlow(initialToday)
     private val selectedDateFlow = MutableStateFlow(initialToday)
     private val displayedMonthFlow = MutableStateFlow(initialToday.yearMonth)
+    private val searchQueryFlow = MutableStateFlow("")
+    private val exactAlarmAllowedFlow = MutableStateFlow(alarmScheduler.canScheduleExactAlarms())
 
-    val uiState: StateFlow<CalendarUiState> = combine(
+    private val allRemindersFlow = reminderRepository.observeAllReminders()
+    private val searchedRemindersFlow = searchQueryFlow.flatMapLatest { q ->
+        reminderRepository.searchReminders(q)
+    }
+
+    private data class CoreDateState(
+        val today: ShamsiDate,
+        val selectedDate: ShamsiDate,
+        val displayedMonth: ShamsiYearMonth,
+        val settings: UserSettings
+    )
+
+    private val coreDateFlow = combine(
         todayFlow,
         selectedDateFlow,
         displayedMonthFlow,
         settingsRepository.settingsFlow
     ) { today, selectedDate, displayedMonth, settings ->
+        CoreDateState(today, selectedDate, displayedMonth, settings)
+    }
+
+    val uiState: StateFlow<CalendarUiState> = combine(
+        coreDateFlow,
+        allRemindersFlow,
+        searchedRemindersFlow,
+        searchQueryFlow,
+        exactAlarmAllowedFlow
+    ) { core, allReminders, searchedReminders, query, exactAllowed ->
+        val dayReminders = allReminders
+            .filter { ReminderOccurrenceCalculator.occursOnDate(it, core.selectedDate) }
+            .sortedWith(compareBy<Reminder>({ it.hour }, { it.minute }, { it.id }))
+
         CalendarUiState(
-            today = today,
-            selectedDate = selectedDate,
-            selectedGregorianDate = selectedDate.toLocalDate(),
-            displayedMonth = displayedMonth,
-            selectedDayOccasions = occasionRepository.getOccasionsForDate(selectedDate),
-            selectedDayReminders = emptyList(),
-            isDisplayedYearOccasionsVerified = occasionRepository.isYearVerified(selectedDate.year),
-            settings = settings
+            today = core.today,
+            selectedDate = core.selectedDate,
+            selectedGregorianDate = core.selectedDate.toLocalDate(),
+            displayedMonth = core.displayedMonth,
+            selectedDayOccasions = occasionRepository.getOccasionsForDate(core.selectedDate),
+            selectedDayReminders = dayReminders,
+            allReminders = allReminders,
+            searchedReminders = searchedReminders,
+            searchQuery = query,
+            canScheduleExactAlarms = exactAllowed,
+            isDisplayedYearOccasionsVerified = occasionRepository.isYearVerified(core.selectedDate.year),
+            settings = core.settings
         )
     }.stateIn(
         scope = viewModelScope,
@@ -92,21 +129,47 @@ class CalendarViewModel(
             displayedMonth = initialToday.yearMonth,
             selectedDayOccasions = occasionRepository.getOccasionsForDate(initialToday),
             selectedDayReminders = emptyList(),
+            allReminders = emptyList(),
+            searchedReminders = emptyList(),
+            searchQuery = "",
+            canScheduleExactAlarms = alarmScheduler.canScheduleExactAlarms(),
             isDisplayedYearOccasionsVerified = occasionRepository.isYearVerified(initialToday.year),
             settings = UserSettings()
         )
     )
 
+    fun refreshExactAlarmCapability() {
+        exactAlarmAllowedFlow.value = alarmScheduler.canScheduleExactAlarms()
+    }
+
     fun buildMonthGrid(
         yearMonth: ShamsiYearMonth,
         today: ShamsiDate,
         selectedDate: ShamsiDate,
-        reminderDotsByDay: Map<Int, List<Color>> = emptyMap()
+        allReminders: List<Reminder>
     ): MonthGridUiModel {
         val firstDay = yearMonth.firstDay()
         val leadingEmpty = firstDay.weekday.saturdayBasedIndex
         val holidayDays = occasionRepository.getHolidayDaysInMonth(yearMonth.year, yearMonth.month)
         val totalDays = yearMonth.daysInMonth
+        val lastDay = ShamsiDate(yearMonth.year, yearMonth.month, totalDays)
+
+        // Compute colored reminder dots per day in this month
+        val dotsByDay = HashMap<Int, MutableList<Color>>()
+        for (reminder in allReminders) {
+            if (reminder.isCompleted) continue
+            val occurrences = ReminderOccurrenceCalculator.occurrencesInRange(
+                reminder = reminder,
+                startDate = firstDay,
+                endDate = lastDay
+            )
+            for (occ in occurrences) {
+                val list = dotsByDay.getOrPut(occ.day) { mutableListOf() }
+                if (list.size < 4) {
+                    list.add(reminder.color.composeColor)
+                }
+            }
+        }
 
         val firstGregorian = firstDay.toLocalDate()
         val days = (1..totalDays).map { dayNumber ->
@@ -119,7 +182,7 @@ class CalendarViewModel(
                 isToday = shamsiDate == today,
                 isSelected = shamsiDate == selectedDate,
                 isRedHolidayOrFriday = isFriday || isOfficialHoliday,
-                reminderDotColors = reminderDotsByDay[dayNumber].orEmpty()
+                reminderDotColors = dotsByDay[dayNumber].orEmpty()
             )
         }
         val lastGregorian = firstGregorian.plusDays((totalDays - 1).toLong())
@@ -154,15 +217,36 @@ class CalendarViewModel(
         }
     }
 
-    fun stepMonth(delta: Int) {
-        onMonthChanged(displayedMonthFlow.value.plusMonths(delta))
-    }
-
     fun goToToday() {
         val freshToday = ShamsiDate.today()
         todayFlow.value = freshToday
         selectedDateFlow.value = freshToday
         displayedMonthFlow.value = freshToday.yearMonth
+    }
+
+    fun setSearchQuery(query: String) {
+        searchQueryFlow.value = query
+    }
+
+    fun saveReminder(reminder: Reminder, onSaved: () -> Unit = {}) {
+        viewModelScope.launch {
+            reminderRepository.saveReminder(reminder)
+            selectDate(reminder.anchorShamsiDate)
+            onSaved()
+        }
+    }
+
+    fun toggleReminderCompleted(reminder: Reminder, completed: Boolean) {
+        viewModelScope.launch {
+            reminderRepository.toggleCompleted(reminder, completed)
+        }
+    }
+
+    fun deleteReminder(id: Long, onDeleted: () -> Unit = {}) {
+        viewModelScope.launch {
+            reminderRepository.deleteReminder(id)
+            onDeleted()
+        }
     }
 
     fun toggleLanguage() {
@@ -183,11 +267,18 @@ class CalendarViewModel(
 
     class Factory(
         private val occasionRepository: OccasionRepository,
-        private val settingsRepository: SettingsRepository
+        private val settingsRepository: SettingsRepository,
+        private val reminderRepository: ReminderRepository,
+        private val alarmScheduler: ReminderAlarmScheduler
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return CalendarViewModel(occasionRepository, settingsRepository) as T
+            return CalendarViewModel(
+                occasionRepository = occasionRepository,
+                settingsRepository = settingsRepository,
+                reminderRepository = reminderRepository,
+                alarmScheduler = alarmScheduler
+            ) as T
         }
     }
 }
