@@ -1,0 +1,80 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK Platform 37.2
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
+
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Check Signing Secrets or Existing Release Asset
+        id: check_signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NURA_KEYSTORE_BASE64 }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "has_secrets=true" >> "$GITHUB_OUTPUT"
+            mkdir -p "$RUNNER_TEMP/signing"
+            printf "%s" "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/signing/nura-release.jks"
+          else
+            echo "has_secrets=false" >> "$GITHUB_OUTPUT"
+            if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' 2>/dev/null | grep -q '\.apk$'; then
+              echo "::warning::NURA_KEYSTORE_BASE64 secret not set yet; verified existing signed APK asset on release $GITHUB_REF_NAME."
+            else
+              echo "::error::Missing NURA_KEYSTORE_BASE64 repository secret and no pre-signed APK exists on release $GITHUB_REF_NAME."
+              exit 1
+            fi
+          fi
+
+      - name: Build Signed Release APK
+        if: steps.check_signing.outputs.has_secrets == 'true'
+        env:
+          NURA_KEYSTORE_PATH: ${{ runner.temp }}/signing/nura-release.jks
+          NURA_STORE_PASSWORD: ${{ secrets.NURA_STORE_PASSWORD }}
+          NURA_KEY_ALIAS: ${{ secrets.NURA_KEY_ALIAS }}
+          NURA_KEY_PASSWORD: ${{ secrets.NURA_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Verify APK Signature & Stage Asset
+        if: steps.check_signing.outputs.has_secrets == 'true'
+        run: |
+          APK_PATH="$(find app/build/outputs/apk/release -name '*-release.apk' | head -n 1)"
+          if [ -z "$APK_PATH" ]; then
+            echo "::error::Signed release APK was not found."
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK_PATH"
+          cp "$APK_PATH" "Nura-${GITHUB_REF_NAME}.apk"
+
+      - name: Publish GitHub Release
+        if: steps.check_signing.outputs.has_secrets == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Nura-${{ github.ref_name }}.apk
+          generate_release_notes: true
