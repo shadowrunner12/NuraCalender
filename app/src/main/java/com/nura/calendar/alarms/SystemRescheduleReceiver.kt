@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import com.nura.calendar.data.db.NuraDatabase
 import com.nura.calendar.notifications.PersistentDateNotificationManager
+import com.nura.calendar.widget.NuraCalendarWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -23,6 +24,7 @@ class SystemRescheduleReceiver : BroadcastReceiver() {
                 val reminders = dao.getAllReminders().map { it.toDomain() }
                 ReminderAlarmScheduler(context).rescheduleAll(reminders)
                 PersistentDateNotificationManager.syncWithSettings(context)
+                NuraCalendarWidget.refreshAll(context)
             } finally {
                 pendingResult.finish()
             }

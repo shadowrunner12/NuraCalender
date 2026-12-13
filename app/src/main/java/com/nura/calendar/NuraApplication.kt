@@ -54,13 +54,17 @@ class NuraApplication : Application() {
         reminderRepository = ReminderRepository(
             reminderDao = database.reminderDao(),
             alarmScheduler = alarmScheduler,
-            syncManagerProvider = { calendarSyncManager }
+            syncManagerProvider = { calendarSyncManager },
+            onRemindersChanged = {
+                com.nura.calendar.widget.NuraCalendarWidget.refreshAll(this@NuraApplication)
+            }
         )
         ReminderNotificationHelper.ensureChannel(this)
         PersistentDateNotificationManager.ensureChannel(this)
 
         appScope.launch {
             PersistentDateNotificationManager.syncWithSettings(this@NuraApplication)
+            com.nura.calendar.widget.NuraCalendarWidget.refreshAll(this@NuraApplication)
             calendarSyncManager.syncIfEnabled()
         }
 
