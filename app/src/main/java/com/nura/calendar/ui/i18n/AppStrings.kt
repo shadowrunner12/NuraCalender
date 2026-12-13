@@ -81,7 +81,16 @@ data class AppStrings(
     val batteryXiaomiTitle: String,
     val batteryXiaomiSteps: List<String>,
     val batteryGeneralTitle: String,
-    val batteryGeneralSteps: List<String>
+    val batteryGeneralSteps: List<String>,
+    val syncSectionTitle: String,
+    val syncSectionSubtitle: String,
+    val syncPermissionDeniedNote: String,
+    val grantCalendarPermissionButton: String,
+    val selectDeviceCalendarLabel: String,
+    val noWritableCalendarsFound: String,
+    val syncNowButton: String,
+    val syncingInProgressLabel: String,
+    val syncSuccessTemplate: String
 ) {
     fun alertOffsetLabel(offset: AlertOffset, language: AppLanguage): String = when (language) {
         AppLanguage.PERSIAN -> when (offset) {
@@ -226,7 +235,16 @@ val PersianStrings = AppStrings(
         "۱. صفحه اطلاعات برنامه (App Info) نورا را باز کنید.",
         "۲. در بخش مصرف باتری (App battery usage)، فعالیت در پس‌زمینه را روی «نامحدود» (Unrestricted / Don't optimize) بگذارید.",
         "۳. مطمئن شوید مجوز «آلارم‌ها و یادآوری‌ها» (Alarms & reminders) فعال است."
-    )
+    ),
+    syncSectionTitle = "همگام‌سازی دوطرفه با تقویم گوشی / گوگل",
+    syncSectionSubtitle = "همگام‌سازی مستقیم از طریق Calendar Provider اندروید (بدون نیاز به ورود یا اینترنت)؛ بدون اعلان تکراری",
+    syncPermissionDeniedNote = "مجوز دسترسی به تقویم اعطا نشده است. برنامه بدون این مجوز نیز به‌صورت کاملاً عادی کار می‌کند.",
+    grantCalendarPermissionButton = "اعطای مجوز تقویم",
+    selectDeviceCalendarLabel = "تقویم مقصد برای همگام‌سازی را انتخاب کنید:",
+    noWritableCalendarsFound = "هیچ تقویم قابل‌ویرایشی روی این گوشی یافت نشد.",
+    syncNowButton = "همگام‌سازی اکنون",
+    syncingInProgressLabel = "در حال همگام‌سازی...",
+    syncSuccessTemplate = "همگام‌سازی انجام شد (ارسال: %1\$s، دریافت: %2\$s، به‌روزرسانی: %3\$s، حذف: %4\$s)"
 )
 
 val EnglishStrings = AppStrings(
@@ -318,7 +336,16 @@ val EnglishStrings = AppStrings(
         "1. Open App Info for Nura.",
         "2. Tap 'App battery usage' and set background usage to 'Unrestricted'.",
         "3. Confirm 'Alarms & reminders' permission is Allowed."
-    )
+    ),
+    syncSectionTitle = "Two-Way Device & Google Calendar Sync",
+    syncSectionSubtitle = "Syncs directly via Android CalendarContract (zero REST API / OAuth) without duplicate alerts",
+    syncPermissionDeniedNote = "Calendar permission is not granted. Nura continues to work normally offline without it.",
+    grantCalendarPermissionButton = "Grant Calendar Permission",
+    selectDeviceCalendarLabel = "Choose device calendar to sync with:",
+    noWritableCalendarsFound = "No writable device calendars found on this device.",
+    syncNowButton = "Sync Now",
+    syncingInProgressLabel = "Syncing...",
+    syncSuccessTemplate = "Sync complete (pushed: %1\$s, imported: %2\$s, updated: %3\$s, deleted: %4\$s)"
 )
 
 fun stringsForLanguage(language: AppLanguage): AppStrings = when (language) {

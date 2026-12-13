@@ -2,6 +2,16 @@
 
 All notable changes to **Nura (`نورا`)** are documented in this file.
 
+## [0.4.0] - 2026-12-10 (`versionCode = 4`)
+### Added
+- Non-destructive Room database migration **`v1 → v2`** (`MIGRATION_1_2`, exported schema `2.json`) adding `calendar_sync_links` and `calendar_sync_tombstones` while preserving 100% of existing user reminders.
+- Two-way Device / Google Calendar synchronization using Android's `CalendarContract` (zero Google REST API, zero OAuth, zero Play Services):
+  - User-selectable writable device calendar in Settings, two-way create/update/delete reconciliation without duplicates, and manual **Sync Now** + automatic sync on reminder CRUD and app resume.
+  - Nura-specific fields (`category`, `link`, `color`) remain preserved in Room mapped by `CalendarContract` event ID.
+  - Shamsi monthly and Shamsi yearly reminders are expanded into individual Gregorian events across a rolling window (24 months / 5 years) with exact day 30/31 clamping.
+  - Suppresses `CalendarContract.Reminders` rows and sets `HAS_ALARM = 0` on synced events so the device calendar app never fires a duplicate second alert alongside Nura's own exact alarm.
+  - Continues working normally offline when `READ_CALENDAR` / `WRITE_CALENDAR` permission is denied.
+
 ## [0.3.0] - 2026-12-10 (`versionCode = 3`)
 ### Added
 - Silent, ongoing persistent status-bar date notification showing weekday + Shamsi date, Gregorian date below (no Hijri), and a dynamically rendered Shamsi day-number status-bar icon (`۱`–`۳۱`) + rounded calendar tile adapting automatically to system Light / Dark mode.

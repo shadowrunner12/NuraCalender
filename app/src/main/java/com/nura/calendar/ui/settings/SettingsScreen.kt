@@ -3,6 +3,7 @@ package com.nura.calendar.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,8 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -21,6 +25,7 @@ import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -29,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -44,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.nura.calendar.data.settings.AppLanguage
 import com.nura.calendar.data.settings.AppThemeMode
 import com.nura.calendar.data.settings.UserSettings
+import com.nura.calendar.sync.DeviceCalendarInfo
 import com.nura.calendar.ui.i18n.LocalAppLanguage
 import com.nura.calendar.ui.i18n.LocalAppStrings
 import com.nura.calendar.ui.theme.NuraAzurePrimary
@@ -54,12 +61,19 @@ fun SettingsScreen(
     settings: UserSettings,
     hasNotificationPermission: Boolean,
     canScheduleExactAlarms: Boolean,
+    hasCalendarPermission: Boolean,
+    availableCalendars: List<DeviceCalendarInfo>,
+    isSyncing: Boolean,
+    lastSyncMessage: String?,
     isDarkTheme: Boolean,
     onSetLanguage: (AppLanguage) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetPersistentNotification: (Boolean) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onRequestExactAlarmPermission: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onSetCalendarSyncConfig: (Boolean, Long?) -> Unit,
+    onSyncNow: () -> Unit,
     onOpenBatteryHelp: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -177,6 +191,141 @@ fun SettingsScreen(
                             onClick = { onSetThemeMode(AppThemeMode.DARK) },
                             label = { Text(strings.themeDark) }
                         )
+                    }
+                }
+            }
+
+            // Two-Way Device & Google Calendar Sync Card
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.syncSectionTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = strings.syncSectionSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.calendarSyncEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && !hasCalendarPermission) {
+                                    onRequestCalendarPermission()
+                                }
+                                val fallbackCalId = settings.selectedDeviceCalendarId
+                                    ?: availableCalendars.firstOrNull()?.id
+                                onSetCalendarSyncConfig(enabled, fallbackCalId)
+                            }
+                        )
+                    }
+
+                    if (!hasCalendarPermission) {
+                        HorizontalDivider()
+                        Text(
+                            text = strings.syncPermissionDeniedNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(onClick = onRequestCalendarPermission) {
+                            Text(strings.grantCalendarPermissionButton)
+                        }
+                    } else {
+                        HorizontalDivider()
+                        Text(
+                            text = strings.selectDeviceCalendarLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        if (availableCalendars.isEmpty()) {
+                            Text(
+                                text = strings.noWritableCalendarsFound,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            availableCalendars.forEach { cal ->
+                                val isSelected = settings.selectedDeviceCalendarId == cal.id
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            onSetCalendarSyncConfig(true, cal.id)
+                                        }
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = { onSetCalendarSyncConfig(true, cal.id) }
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(cal.colorInt))
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = cal.displayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        if (cal.accountName.isNotBlank()) {
+                                            Text(
+                                                text = cal.accountName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (settings.calendarSyncEnabled && settings.selectedDeviceCalendarId != null) {
+                            Button(
+                                onClick = onSyncNow,
+                                enabled = !isSyncing,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if (isSyncing) strings.syncingInProgressLabel else strings.syncNowButton
+                                )
+                            }
+                        }
+
+                        if (!lastSyncMessage.isNullOrBlank()) {
+                            Text(
+                                text = lastSyncMessage,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }

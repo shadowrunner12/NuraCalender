@@ -274,6 +274,17 @@ class CalendarViewModel(
         }
     }
 
+    fun setCalendarSyncConfig(
+        enabled: Boolean,
+        calendarId: Long?,
+        onUpdated: (suspend () -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            settingsRepository.setCalendarSyncConfig(enabled, calendarId)
+            onUpdated?.invoke()
+        }
+    }
+
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch {
             settingsRepository.setThemeMode(mode)

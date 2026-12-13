@@ -28,12 +28,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nura.calendar.core.calendar.PersianFormatters
 import com.nura.calendar.core.calendar.ShamsiDate
 import com.nura.calendar.data.reminder.Reminder
 import com.nura.calendar.notifications.PersistentDateNotificationManager
 import com.nura.calendar.notifications.ReminderNotificationHelper
+import com.nura.calendar.sync.DeviceCalendarInfo
 import com.nura.calendar.ui.calendar.CalendarMainScreen
 import com.nura.calendar.ui.calendar.CalendarViewModel
+import com.nura.calendar.ui.i18n.stringsForLanguage
 import com.nura.calendar.ui.reminder.ReminderFormScreen
 import com.nura.calendar.ui.reminder.RemindersListScreen
 import com.nura.calendar.ui.settings.BatteryOptimizationHelpScreen
@@ -116,6 +119,14 @@ class MainActivity : ComponentActivity() {
             var hasNotifPermission by remember {
                 mutableStateOf(ReminderNotificationHelper.hasNotificationPermission(this@MainActivity))
             }
+            var hasCalendarPermission by remember {
+                mutableStateOf(app.calendarSyncManager.hasCalendarPermissions())
+            }
+            var availableCalendars by remember {
+                mutableStateOf<List<DeviceCalendarInfo>>(emptyList())
+            }
+            var isSyncing by remember { mutableStateOf(false) }
+            var lastSyncMessage by remember { mutableStateOf<String?>(null) }
             var isBatteryUnrestricted by remember {
                 mutableStateOf(isIgnoringBatteryOpt())
             }
@@ -133,7 +144,34 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Prompt POST_NOTIFICATIONS once on Android 13+ when persistent notification is enabled
+            val calendarPermissionsLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) {
+                hasCalendarPermission = app.calendarSyncManager.hasCalendarPermissions()
+                if (hasCalendarPermission) {
+                    scope.launch {
+                        val cals = app.calendarSyncManager.listWritableCalendars()
+                        availableCalendars = cals
+                        if (uiState.settings.selectedDeviceCalendarId == null && cals.isNotEmpty()) {
+                            calendarViewModel.setCalendarSyncConfig(
+                                enabled = true,
+                                calendarId = cals.first().id
+                            ) {
+                                app.calendarSyncManager.syncIfEnabled()
+                            }
+                        } else {
+                            app.calendarSyncManager.syncIfEnabled()
+                        }
+                    }
+                }
+            }
+
+            LaunchedEffect(hasCalendarPermission) {
+                if (hasCalendarPermission) {
+                    availableCalendars = app.calendarSyncManager.listWritableCalendars()
+                }
+            }
+
             LaunchedEffect(uiState.settings.persistentNotificationEnabled) {
                 if (uiState.settings.persistentNotificationEnabled) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -155,9 +193,14 @@ class MainActivity : ComponentActivity() {
                         calendarViewModel.refreshExactAlarmCapability()
                         hasNotifPermission =
                             ReminderNotificationHelper.hasNotificationPermission(this@MainActivity)
+                        hasCalendarPermission = app.calendarSyncManager.hasCalendarPermissions()
                         isBatteryUnrestricted = isIgnoringBatteryOpt()
                         scope.launch {
                             PersistentDateNotificationManager.syncWithSettings(this@MainActivity)
+                            if (hasCalendarPermission) {
+                                availableCalendars = app.calendarSyncManager.listWritableCalendars()
+                                app.calendarSyncManager.syncIfEnabled()
+                            }
                         }
                     }
                 }
@@ -272,6 +315,10 @@ class MainActivity : ComponentActivity() {
                             settings = uiState.settings,
                             hasNotificationPermission = hasNotifPermission,
                             canScheduleExactAlarms = uiState.canScheduleExactAlarms,
+                            hasCalendarPermission = hasCalendarPermission,
+                            availableCalendars = availableCalendars,
+                            isSyncing = isSyncing,
+                            lastSyncMessage = lastSyncMessage,
                             isDarkTheme = isDark,
                             onSetLanguage = { lang ->
                                 calendarViewModel.setLanguage(lang) {
@@ -308,6 +355,42 @@ class MainActivity : ComponentActivity() {
                             onRequestExactAlarmPermission = {
                                 app.alarmScheduler.buildExactAlarmPermissionIntent()?.let { intent ->
                                     runCatching { startActivity(intent) }
+                                }
+                            },
+                            onRequestCalendarPermission = {
+                                calendarPermissionsLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.READ_CALENDAR,
+                                        Manifest.permission.WRITE_CALENDAR
+                                    )
+                                )
+                            },
+                            onSetCalendarSyncConfig = { enabled, calId ->
+                                calendarViewModel.setCalendarSyncConfig(enabled, calId) {
+                                    if (enabled && calId != null && app.calendarSyncManager.hasCalendarPermissions()) {
+                                        app.calendarSyncManager.syncIfEnabled()
+                                    }
+                                }
+                            },
+                            onSyncNow = {
+                                scope.launch {
+                                    isSyncing = true
+                                    try {
+                                        val summary = app.calendarSyncManager.syncIfEnabled()
+                                        val lang = uiState.settings.language
+                                        val str = stringsForLanguage(lang)
+                                        if (summary.skippedReason == null) {
+                                            lastSyncMessage = String.format(
+                                                str.syncSuccessTemplate,
+                                                PersianFormatters.formatNumber(summary.pushedToProvider, lang),
+                                                PersianFormatters.formatNumber(summary.importedFromProvider, lang),
+                                                PersianFormatters.formatNumber(summary.updatedFromProvider, lang),
+                                                PersianFormatters.formatNumber(summary.deletedCount, lang)
+                                            )
+                                        }
+                                    } finally {
+                                        isSyncing = false
+                                    }
                                 }
                             },
                             onOpenBatteryHelp = {
