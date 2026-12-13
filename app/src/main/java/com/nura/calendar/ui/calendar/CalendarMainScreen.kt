@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -70,6 +71,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -127,6 +129,7 @@ fun CalendarMainScreen(
     val isDark = isNuraDarkTheme(uiState.settings.themeMode)
     val coroutineScope = rememberCoroutineScope()
     var showJumpToDateDialog by remember { mutableStateOf(false) }
+    var isCompactNumericHeader by rememberSaveable { mutableStateOf(false) }
 
     val initialPage = remember { yearMonthToPage(uiState.displayedMonth) }
     val pagerState = rememberPagerState(
@@ -193,7 +196,9 @@ fun CalendarMainScreen(
                         selectedGregorian = uiState.selectedGregorianDate,
                         isSelectedHolidayOrFriday = uiState.selectedDate.weekday.isFriday ||
                             uiState.selectedDayOccasions.any { it.isHoliday },
-                        language = language
+                        language = language,
+                        isCompactNumeric = isCompactNumericHeader,
+                        onToggleCompactNumeric = { isCompactNumericHeader = !isCompactNumericHeader }
                     )
 
                     MonthNavigationRow(
@@ -418,8 +423,13 @@ private fun SelectedDateHeader(
     selectedDate: ShamsiDate,
     selectedGregorian: java.time.LocalDate,
     isSelectedHolidayOrFriday: Boolean,
-    language: AppLanguage
+    language: AppLanguage,
+    isCompactNumeric: Boolean,
+    onToggleCompactNumeric: () -> Unit
 ) {
+    val contentDirection = if (language == AppLanguage.PERSIAN) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val textDir = if (language == AppLanguage.PERSIAN) TextDirection.Rtl else TextDirection.Ltr
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier = Modifier
@@ -428,19 +438,32 @@ private fun SelectedDateHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            // Left section: Gregorian date (position unchanged; tap to toggle DD/MM/YYYY)
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onToggleCompactNumeric)
+                    .padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.Start
             ) {
+                val gregorianText = if (isCompactNumeric) {
+                    PersianFormatters.formatGregorianNumeric(selectedGregorian, language)
+                } else {
+                    PersianFormatters.formatGregorianFull(selectedGregorian, language)
+                }
                 Text(
-                    text = PersianFormatters.formatGregorianFull(selectedGregorian, language),
-                    style = MaterialTheme.typography.titleMedium,
+                    text = gregorianText,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        textDirection = if (isCompactNumeric) TextDirection.Ltr else textDir
+                    ),
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Start
+                    textAlign = TextAlign.Left
                 )
             }
 
+            // Center selected day badge (unchanged)
             Box(
                 modifier = Modifier
                     .padding(horizontal = 10.dp)
@@ -469,30 +492,47 @@ private fun SelectedDateHeader(
                 )
             }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.End
-            ) {
-                Text(
-                    text = PersianFormatters.weekdayName(selectedDate.weekday, language),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (isSelectedHolidayOrFriday) HolidayRedOnHeader else Color.White,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.End
-                )
-                Text(
-                    text = PersianFormatters.formatShamsiDayMonth(selectedDate, language),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White.copy(alpha = 0.95f),
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.End
-                )
-                Text(
-                    text = PersianFormatters.formatNumber(selectedDate.year, language),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.82f),
-                    textAlign = TextAlign.End
-                )
+            // Right section: Shamsi date centered in its own section (tap to toggle DD/MM/YYYY)
+            CompositionLocalProvider(LocalLayoutDirection provides contentDirection) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onToggleCompactNumeric)
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = PersianFormatters.weekdayName(selectedDate.weekday, language),
+                        style = MaterialTheme.typography.titleMedium.copy(textDirection = textDir),
+                        color = if (isSelectedHolidayOrFriday) HolidayRedOnHeader else Color.White,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    if (isCompactNumeric) {
+                        Text(
+                            text = PersianFormatters.formatShamsiNumeric(selectedDate, language),
+                            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
+                            color = Color.White.copy(alpha = 0.95f),
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+                    } else {
+                        Text(
+                            text = PersianFormatters.formatShamsiDayMonth(selectedDate, language),
+                            style = MaterialTheme.typography.bodyLarge.copy(textDirection = textDir),
+                            color = Color.White.copy(alpha = 0.95f),
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = PersianFormatters.formatNumber(selectedDate.year, language),
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = textDir),
+                            color = Color.White.copy(alpha = 0.82f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
         }
     }
@@ -655,7 +695,7 @@ private fun DayGridCell(
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(36.dp)
                 .clip(CircleShape)
                 .background(circleBg)
                 .then(
@@ -669,9 +709,9 @@ private fun DayGridCell(
         ) {
             Text(
                 text = PersianFormatters.formatNumber(cell.date.day, language),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                 color = textColor,
-                fontWeight = if (cell.isSelected || cell.isToday) FontWeight.Bold else FontWeight.Medium
+                fontWeight = FontWeight.Bold
             )
         }
 

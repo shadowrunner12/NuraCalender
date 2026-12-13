@@ -90,5 +90,12 @@ class ShamsiCalendarTest {
     fun `persian and english digit formatting converts cleanly`() {
         assertEquals("۱۴۰۵/۰۹/۱۹", PersianFormatters.formatDigits("1405/09/19", AppLanguage.PERSIAN))
         assertEquals("1405/09/19", PersianFormatters.formatDigits("۱۴۰۵/۰۹/۱۹", AppLanguage.ENGLISH))
+
+        val shamsi = ShamsiDate(1405, 9, 22)
+        val greg = shamsi.toLocalDate()
+        assertEquals("۲۲/۰۹/۱۴۰۵", PersianFormatters.formatShamsiNumeric(shamsi, AppLanguage.PERSIAN))
+        assertEquals("22/09/1405", PersianFormatters.formatShamsiNumeric(shamsi, AppLanguage.ENGLISH))
+        assertEquals("۱۳/۱۲/۲۰۲۶", PersianFormatters.formatGregorianNumeric(greg, AppLanguage.PERSIAN))
+        assertEquals("13/12/2026", PersianFormatters.formatGregorianNumeric(greg, AppLanguage.ENGLISH))
     }
 }

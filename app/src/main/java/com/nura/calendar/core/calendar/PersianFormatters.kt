@@ -144,6 +144,18 @@ object PersianFormatters {
     fun formatGregorianFull(date: LocalDate, language: AppLanguage): String =
         "${formatNumber(date.dayOfMonth, language)} ${gregorianMonthName(date.monthValue, language)} ${formatNumber(date.year, language)}"
 
+    fun formatShamsiNumeric(date: ShamsiDate, language: AppLanguage): String =
+        formatDigits(
+            String.format(java.util.Locale.US, "%02d/%02d/%04d", date.day, date.month, date.year),
+            language
+        )
+
+    fun formatGregorianNumeric(date: LocalDate, language: AppLanguage): String =
+        formatDigits(
+            String.format(java.util.Locale.US, "%02d/%02d/%04d", date.dayOfMonth, date.monthValue, date.year),
+            language
+        )
+
     fun formatGregorianMonthSpanForGrid(
         firstDayGregorian: LocalDate,
         lastDayGregorian: LocalDate,

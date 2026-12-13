@@ -2,6 +2,14 @@
 
 All notable changes to **Nura (`نورا`)** are documented in this file.
 
+## [1.0.1] - 2026-12-13 (`versionCode = 6`)
+### Changed & Fixed
+- **Persistent Date Notification RTL**: Added a dedicated RTL custom notification layout (`notification_persistent_date_rtl.xml`) with light/dark adaptive colors so Persian dates always align right-to-left and stick to the right side even on English-locale phones.
+- **Header Alignment & Bidi Order**: Centered the top-right Shamsi date block within its own section without shifting other sections, and enforced RTL `TextDirection` on both Shamsi and Gregorian Persian header dates so the day number always appears on the right of the month name.
+- **Tap-to-Toggle Numeric Dates**: Tapping either the Shamsi or Gregorian header date toggles both dates to compact `DD/MM/YYYY` format (e.g. `۲۲/۰۹/۱۴۰۵` & `۱۳/۱۲/۲۰۲۶`) and tapping again restores full text format.
+- **Bolder Month Grid Numbers**: Enlarged calendar grid day numbers to `18sp` bold inside `36dp` cells for improved legibility.
+- **Minimal App Icon**: Replaced launcher icon with a clean minimal Persian teal gradient logo featuring crisp Vazirmatn Bold `"نورا"` vector typography and a golden solar dot.
+
 ## [1.0.0] - 2026-12-13 (`versionCode = 5`)
 ### Added
 - **Home Screen Widget (Jetpack Glance)**: Displays Shamsi day badge, weekday + Shamsi date, Gregorian date (no Hijri), official holiday indicator/occasion, and today's upcoming reminders; auto-refreshes at midnight, on reminder changes, language switches, and device reboot.
