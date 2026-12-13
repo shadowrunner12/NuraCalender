@@ -30,7 +30,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nura.calendar.core.calendar.PersianFormatters
 import com.nura.calendar.core.calendar.ShamsiDate
+import com.nura.calendar.data.backup.BackupSerializer
 import com.nura.calendar.data.reminder.Reminder
+import com.nura.calendar.data.settings.AppLanguage
+import com.nura.calendar.data.settings.AppThemeMode
 import com.nura.calendar.notifications.PersistentDateNotificationManager
 import com.nura.calendar.notifications.ReminderNotificationHelper
 import com.nura.calendar.sync.DeviceCalendarInfo
@@ -43,11 +46,16 @@ import com.nura.calendar.ui.settings.BatteryOptimizationHelpScreen
 import com.nura.calendar.ui.settings.SettingsScreen
 import com.nura.calendar.ui.theme.NuraTheme
 import com.nura.calendar.ui.theme.isNuraDarkTheme
+import com.nura.calendar.ui.tools.DateToolsScreen
+import com.nura.calendar.widget.NuraCalendarWidget
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private sealed interface NuraDestination {
     data object Calendar : NuraDestination
     data object AllReminders : NuraDestination
+    data object DateTools : NuraDestination
     data object Settings : NuraDestination
     data object BatteryHelp : NuraDestination
     data class ReminderForm(
@@ -127,6 +135,7 @@ class MainActivity : ComponentActivity() {
             }
             var isSyncing by remember { mutableStateOf(false) }
             var lastSyncMessage by remember { mutableStateOf<String?>(null) }
+            var backupStatusMessage by remember { mutableStateOf<String?>(null) }
             var isBatteryUnrestricted by remember {
                 mutableStateOf(isIgnoringBatteryOpt())
             }
@@ -166,6 +175,64 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val exportBackupLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri == null) return@rememberLauncherForActivityResult
+                scope.launch {
+                    val str = stringsForLanguage(uiState.settings.language)
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val reminders = app.reminderRepository.getAllRemindersSnapshot()
+                            val jsonText = BackupSerializer.exportToJson(reminders, uiState.settings)
+                            contentResolver.openOutputStream(uri)?.use { out ->
+                                out.write(jsonText.toByteArray(Charsets.UTF_8))
+                            } ?: error("Null OutputStream")
+                        }.isSuccess
+                    }
+                    backupStatusMessage = if (ok) str.backupExportSuccess else str.backupFailedMessage
+                }
+            }
+
+            val restoreBackupLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri == null) return@rememberLauncherForActivityResult
+                scope.launch {
+                    val lang = uiState.settings.language
+                    val str = stringsForLanguage(lang)
+                    val importedCount = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                                it.readText()
+                            } ?: error("Null InputStream")
+                            val backup = BackupSerializer.parseFromJson(raw).getOrThrow()
+                            val now = System.currentTimeMillis()
+                            val domainReminders = backup.reminders.map { it.toDomain(now) }
+                            val added = app.reminderRepository.importNonDuplicateReminders(domainReminders)
+
+                            // Restore visual & notification preferences
+                            app.settingsRepository.setLanguage(AppLanguage.fromCode(backup.settings.languageCode))
+                            app.settingsRepository.setThemeMode(AppThemeMode.fromId(backup.settings.themeModeId))
+                            app.settingsRepository.setPersistentNotificationEnabled(
+                                backup.settings.persistentNotificationEnabled
+                            )
+                            PersistentDateNotificationManager.syncWithSettings(this@MainActivity)
+                            NuraCalendarWidget.refreshAll(this@MainActivity)
+                            added
+                        }.getOrNull()
+                    }
+                    backupStatusMessage = if (importedCount != null) {
+                        String.format(
+                            str.backupRestoreSuccessTemplate,
+                            PersianFormatters.formatNumber(importedCount, lang)
+                        )
+                    } else {
+                        str.backupFailedMessage
+                    }
+                }
+            }
+
             LaunchedEffect(hasCalendarPermission) {
                 if (hasCalendarPermission) {
                     availableCalendars = app.calendarSyncManager.listWritableCalendars()
@@ -197,6 +264,7 @@ class MainActivity : ComponentActivity() {
                         isBatteryUnrestricted = isIgnoringBatteryOpt()
                         scope.launch {
                             PersistentDateNotificationManager.syncWithSettings(this@MainActivity)
+                            NuraCalendarWidget.refreshAll(this@MainActivity)
                             if (hasCalendarPermission) {
                                 availableCalendars = app.calendarSyncManager.listWritableCalendars()
                                 app.calendarSyncManager.syncIfEnabled()
@@ -245,6 +313,7 @@ class MainActivity : ComponentActivity() {
                             onToggleLanguage = {
                                 calendarViewModel.toggleLanguage {
                                     PersistentDateNotificationManager.syncWithSettings(this@MainActivity)
+                                    NuraCalendarWidget.refreshAll(this@MainActivity)
                                 }
                             },
                             onSetThemeMode = calendarViewModel::setThemeMode,
@@ -262,6 +331,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onOpenAllReminders = {
                                 destination = NuraDestination.AllReminders
+                            },
+                            onOpenDateTools = {
+                                destination = NuraDestination.DateTools
                             },
                             onOpenSettings = {
                                 destination = NuraDestination.Settings
@@ -309,6 +381,19 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    NuraDestination.DateTools -> {
+                        BackHandler { destination = NuraDestination.Calendar }
+                        DateToolsScreen(
+                            today = uiState.today,
+                            isDarkTheme = isDark,
+                            onJumpToDateOnCalendar = { targetDate ->
+                                calendarViewModel.selectDate(targetDate)
+                                destination = NuraDestination.Calendar
+                            },
+                            onBack = { destination = NuraDestination.Calendar }
+                        )
+                    }
+
                     NuraDestination.Settings -> {
                         BackHandler { destination = NuraDestination.Calendar }
                         SettingsScreen(
@@ -319,10 +404,12 @@ class MainActivity : ComponentActivity() {
                             availableCalendars = availableCalendars,
                             isSyncing = isSyncing,
                             lastSyncMessage = lastSyncMessage,
+                            backupStatusMessage = backupStatusMessage,
                             isDarkTheme = isDark,
                             onSetLanguage = { lang ->
                                 calendarViewModel.setLanguage(lang) {
                                     PersistentDateNotificationManager.syncWithSettings(this@MainActivity)
+                                    NuraCalendarWidget.refreshAll(this@MainActivity)
                                 }
                             },
                             onSetThemeMode = calendarViewModel::setThemeMode,
@@ -392,6 +479,13 @@ class MainActivity : ComponentActivity() {
                                         isSyncing = false
                                     }
                                 }
+                            },
+                            onExportBackup = {
+                                val fileName = "nura-backup-${uiState.today.formatIso()}.json"
+                                exportBackupLauncher.launch(fileName)
+                            },
+                            onRestoreBackup = {
+                                restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                             },
                             onOpenBatteryHelp = {
                                 destination = NuraDestination.BatteryHelp

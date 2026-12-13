@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
@@ -117,6 +118,7 @@ fun CalendarMainScreen(
     onDayLongPress: (ShamsiDate) -> Unit,
     onAddReminderForSelectedDay: () -> Unit,
     onOpenAllReminders: () -> Unit,
+    onOpenDateTools: () -> Unit,
     onOpenSettings: () -> Unit,
     onEditReminder: (Reminder) -> Unit,
     onToggleReminderCompleted: (Reminder, Boolean) -> Unit
@@ -124,6 +126,7 @@ fun CalendarMainScreen(
     val language = LocalAppLanguage.current
     val isDark = isNuraDarkTheme(uiState.settings.themeMode)
     val coroutineScope = rememberCoroutineScope()
+    var showJumpToDateDialog by remember { mutableStateOf(false) }
 
     val initialPage = remember { yearMonthToPage(uiState.displayedMonth) }
     val pagerState = rememberPagerState(
@@ -179,6 +182,7 @@ fun CalendarMainScreen(
                         themeMode = uiState.settings.themeMode,
                         onGoToToday = onGoToToday,
                         onOpenAllReminders = onOpenAllReminders,
+                        onOpenDateTools = onOpenDateTools,
                         onOpenSettings = onOpenSettings,
                         onToggleLanguage = onToggleLanguage,
                         onSetThemeMode = onSetThemeMode
@@ -202,7 +206,8 @@ fun CalendarMainScreen(
                         onNextMonth = {
                             val next = (pagerState.currentPage + 1).coerceAtMost(PAGER_TOTAL_PAGES - 1)
                             coroutineScope.launch { pagerState.animateScrollToPage(next) }
-                        }
+                        },
+                        onTitleClick = { showJumpToDateDialog = true }
                     )
 
                     WeekdayHeaderRow(language = language)
@@ -254,6 +259,21 @@ fun CalendarMainScreen(
             }
         }
     }
+
+    if (showJumpToDateDialog) {
+        com.nura.calendar.ui.reminder.ShamsiDateTimePickerDialog(
+            initialDate = uiState.selectedDate,
+            initialHour = 12,
+            initialMinute = 0,
+            language = language,
+            showTime = false,
+            onDismiss = { showJumpToDateDialog = false },
+            onConfirm = { picked, _, _ ->
+                showJumpToDateDialog = false
+                onSelectDate(picked)
+            }
+        )
+    }
 }
 
 @Composable
@@ -262,6 +282,7 @@ private fun TopActionRow(
     themeMode: AppThemeMode,
     onGoToToday: () -> Unit,
     onOpenAllReminders: () -> Unit,
+    onOpenDateTools: () -> Unit,
     onOpenSettings: () -> Unit,
     onToggleLanguage: () -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit
@@ -272,7 +293,7 @@ private fun TopActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -285,33 +306,33 @@ private fun TopActionRow(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             FilledTonalButton(
                 onClick = onGoToToday,
                 enabled = !isOnToday,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = Color.White.copy(alpha = 0.20f),
                     contentColor = Color.White,
                     disabledContainerColor = Color.White.copy(alpha = 0.08f),
                     disabledContentColor = Color.White.copy(alpha = 0.50f)
                 ),
-                modifier = Modifier.height(34.dp)
+                modifier = Modifier.height(32.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Today,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(3.dp))
                 Text(
                     text = strings.goToToday,
-                    style = MaterialTheme.typography.labelLarge
+                    style = MaterialTheme.typography.labelMedium
                 )
             }
 
-            IconButton(onClick = onOpenAllReminders) {
+            IconButton(onClick = onOpenAllReminders, modifier = Modifier.size(38.dp)) {
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = strings.allRemindersTitle,
@@ -319,21 +340,29 @@ private fun TopActionRow(
                 )
             }
 
+            IconButton(onClick = onOpenDateTools, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Calculate,
+                    contentDescription = strings.dateToolsTitle,
+                    tint = Color.White
+                )
+            }
+
             TextButton(
                 onClick = onToggleLanguage,
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                modifier = Modifier.height(34.dp)
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                modifier = Modifier.height(32.dp)
             ) {
                 Text(
                     text = strings.languageToggleLabel,
                     color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )
             }
 
             Box {
-                IconButton(onClick = { showThemeMenu = true }) {
+                IconButton(onClick = { showThemeMenu = true }, modifier = Modifier.size(38.dp)) {
                     val icon = when (themeMode) {
                         AppThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
                         AppThemeMode.LIGHT -> Icons.Default.LightMode
@@ -373,7 +402,7 @@ private fun TopActionRow(
                 }
             }
 
-            IconButton(onClick = onOpenSettings) {
+            IconButton(onClick = onOpenSettings, modifier = Modifier.size(38.dp)) {
                 Icon(
                     imageVector = Icons.Default.Settings,
                     contentDescription = strings.settingsTitle,
@@ -474,7 +503,8 @@ private fun MonthNavigationRow(
     displayedMonth: ShamsiYearMonth,
     language: AppLanguage,
     onPreviousMonth: () -> Unit,
-    onNextMonth: () -> Unit
+    onNextMonth: () -> Unit,
+    onTitleClick: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     val firstGregorian = displayedMonth.firstDay().toLocalDate()
@@ -497,7 +527,13 @@ private fun MonthNavigationRow(
             )
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onTitleClick)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Text(
                 text = monthTitle,
                 style = MaterialTheme.typography.titleMedium,

@@ -14,7 +14,8 @@ import kotlinx.coroutines.launch
 class ReminderRepository(
     private val reminderDao: ReminderDao,
     private val alarmScheduler: ReminderAlarmScheduler,
-    private val syncManagerProvider: () -> DeviceCalendarSyncManager? = { null }
+    private val syncManagerProvider: () -> DeviceCalendarSyncManager? = { null },
+    private val onRemindersChanged: (suspend () -> Unit)? = null
 ) {
 
     private val backgroundSyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -30,6 +31,9 @@ class ReminderRepository(
             reminderDao.searchReminders(trimmed).map { list -> list.map { it.toDomain() } }
         }
     }
+
+    suspend fun getAllRemindersSnapshot(): List<Reminder> =
+        reminderDao.getAllReminders().map { it.toDomain() }
 
     suspend fun getReminderById(id: Long): Reminder? =
         reminderDao.getReminderById(id)?.toDomain()
@@ -54,7 +58,7 @@ class ReminderRepository(
             alarmScheduler.scheduleNextForReminder(toUpdate, now)
             toUpdate.id
         }
-        triggerBackgroundCalendarSync()
+        triggerPostMutationWork()
         return savedId
     }
 
@@ -67,14 +71,43 @@ class ReminderRepository(
         )
         reminderDao.updateReminder(ReminderEntity.fromDomain(updated))
         alarmScheduler.scheduleNextForReminder(updated, now)
-        triggerBackgroundCalendarSync()
+        triggerPostMutationWork()
     }
 
     suspend fun deleteReminder(id: Long) {
         alarmScheduler.cancelForReminder(id)
         syncManagerProvider()?.onLocalReminderDeleted(id)
         reminderDao.deleteReminderById(id)
-        triggerBackgroundCalendarSync()
+        triggerPostMutationWork()
+    }
+
+    suspend fun importNonDuplicateReminders(candidates: List<Reminder>): Int {
+        val existingKeys = reminderDao.getAllReminders()
+            .map { com.nura.calendar.data.backup.BackupSerializer.reminderDedupKey(it.toDomain()) }
+            .toMutableSet()
+        val now = System.currentTimeMillis()
+        var importedCount = 0
+        for (candidate in candidates) {
+            if (candidate.title.isBlank()) continue
+            val key = com.nura.calendar.data.backup.BackupSerializer.reminderDedupKey(candidate)
+            if (existingKeys.add(key)) {
+                val newId = reminderDao.insertReminder(
+                    ReminderEntity.fromDomain(
+                        candidate.copy(
+                            id = 0L,
+                            createdAtEpochMillis = now,
+                            updatedAtEpochMillis = now
+                        )
+                    )
+                )
+                alarmScheduler.scheduleNextForReminder(candidate.copy(id = newId), now)
+                importedCount++
+            }
+        }
+        if (importedCount > 0) {
+            triggerPostMutationWork()
+        }
+        return importedCount
     }
 
     suspend fun rescheduleAllActiveReminders() {
@@ -82,10 +115,10 @@ class ReminderRepository(
         alarmScheduler.rescheduleAll(all)
     }
 
-    private fun triggerBackgroundCalendarSync() {
-        val manager = syncManagerProvider() ?: return
+    private fun triggerPostMutationWork() {
         backgroundSyncScope.launch {
-            manager.syncIfEnabled()
+            onRemindersChanged?.invoke()
+            syncManagerProvider()?.syncIfEnabled()
         }
     }
 }

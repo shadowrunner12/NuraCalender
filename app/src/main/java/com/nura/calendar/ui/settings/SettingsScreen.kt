@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AlarmOn
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -65,6 +66,7 @@ fun SettingsScreen(
     availableCalendars: List<DeviceCalendarInfo>,
     isSyncing: Boolean,
     lastSyncMessage: String?,
+    backupStatusMessage: String?,
     isDarkTheme: Boolean,
     onSetLanguage: (AppLanguage) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
@@ -74,6 +76,8 @@ fun SettingsScreen(
     onRequestCalendarPermission: () -> Unit,
     onSetCalendarSyncConfig: (Boolean, Long?) -> Unit,
     onSyncNow: () -> Unit,
+    onExportBackup: () -> Unit,
+    onRestoreBackup: () -> Unit,
     onOpenBatteryHelp: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -469,6 +473,66 @@ fun SettingsScreen(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            // Local JSON Backup & Restore Card
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Backup,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.backupSectionTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = strings.backupSectionSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = onExportBackup,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(strings.exportBackupButton)
+                    }
+
+                    OutlinedButton(
+                        onClick = onRestoreBackup,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(strings.restoreBackupButton)
+                    }
+
+                    if (!backupStatusMessage.isNullOrBlank()) {
+                        Text(
+                            text = backupStatusMessage,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
