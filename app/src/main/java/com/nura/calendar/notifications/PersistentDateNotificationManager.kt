@@ -157,9 +157,8 @@ object PersistentDateNotificationManager {
 
         val accentColor = if (isNightMode) 0xFF7AD0F5.toInt() else 0xFF0A6D94.toInt()
 
-        val notification = NotificationCompat.Builder(context, PERSISTENT_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, PERSISTENT_CHANNEL_ID)
             .setSmallIcon(IconCompat.createWithBitmap(smallBitmap))
-            .setLargeIcon(largeBitmap)
             .setContentTitle(texts.titleText)
             .setContentText(texts.subtitleText)
             .setColor(accentColor)
@@ -173,7 +172,26 @@ object PersistentDateNotificationManager {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openPendingIntent)
             .setDeleteIntent(dismissPendingIntent)
-            .build()
+
+        if (language == AppLanguage.PERSIAN) {
+            val rlm = "\u200F"
+            val remoteViews = android.widget.RemoteViews(
+                context.packageName,
+                R.layout.notification_persistent_date_rtl
+            ).apply {
+                setImageViewBitmap(R.id.notif_day_tile, largeBitmap)
+                setTextViewText(R.id.notif_title_text, "$rlm${texts.titleText}")
+                setTextViewText(R.id.notif_subtitle_text, "$rlm${texts.subtitleText}")
+            }
+            builder
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(remoteViews)
+                .setCustomBigContentView(remoteViews)
+        } else {
+            builder.setLargeIcon(largeBitmap)
+        }
+
+        val notification = builder.build()
 
         try {
             NotificationManagerCompat.from(context).notify(PERSISTENT_NOTIFICATION_ID, notification)
