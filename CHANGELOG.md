@@ -2,6 +2,16 @@
 
 All notable changes to **Nura (`نورا`)** are documented in this file.
 
+## [1.0.0] - 2026-12-13 (`versionCode = 5`)
+### Added
+- **Home Screen Widget (Jetpack Glance)**: Displays Shamsi day badge, weekday + Shamsi date, Gregorian date (no Hijri), official holiday indicator/occasion, and today's upcoming reminders; auto-refreshes at midnight, on reminder changes, language switches, and device reboot.
+- **Date Tools Screen**:
+  - **Date Converter**: Bidirectional Shamsi ↔ Gregorian conversion with instant Jump-to-Date.
+  - **Date Difference**: Exact Shamsi years, months, days, and total days between any two dates.
+  - **Age Calculator**: Exact Shamsi age, total days lived, Gregorian birth date, and countdown to next Shamsi birthday (with leap-year Esfand 30 clamping).
+- **Jump to Date**: Tap the month header on the main calendar screen to jump directly to any Shamsi date.
+- **Local JSON Backup & Restore**: Versioned offline JSON export and deduplicated restore of all reminders and preferences via Android Storage Access Framework (SAF).
+
 ## [0.4.0] - 2026-12-10 (`versionCode = 4`)
 ### Added
 - Non-destructive Room database migration **`v1 → v2`** (`MIGRATION_1_2`, exported schema `2.json`) adding `calendar_sync_links` and `calendar_sync_tombstones` while preserving 100% of existing user reminders.
