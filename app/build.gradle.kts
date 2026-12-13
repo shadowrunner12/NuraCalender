@@ -44,8 +44,8 @@ android {
         applicationId = "com.nura.calendar"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -97,6 +97,7 @@ android {
     sourceSets {
         getByName("test") {
             resources.directories.add("src/main/assets")
+            resources.directories.add("schemas")
         }
     }
 
